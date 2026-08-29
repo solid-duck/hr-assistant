@@ -1,16 +1,65 @@
 import os
 import chainlit as cl
-from hr_assistant.config import Config
+from hr_assistant.config import DOCUMENTS_DIR
 from hr_assistant.database import Database
 from hr_assistant.document_processor import DocumentProcessor
-from hr_assistant.utils import LLMHelper
+from hr_assistant.utils import chat, create_prompt, get_db_stats
 
 db = Database()
-added, updated, removed = DocumentProcessor.process_documents(db)
+
+
+@cl.action_callback("db_stats")
+async def on_db_stats(action: cl.Action):
+    await action.remove()
+
+    db_info = db.get_stats()
+
+    msg = cl.Message(content="Calcolo delle statistiche in corso...")
+    await msg.send()
+
+    try:
+        response = get_db_stats(db_info)
+        msg.content = response
+        await msg.update()
+    except Exception as e:
+        msg.content = f"Errore durante il recupero delle statistiche: {str(e)}"
+        await msg.update()
+
+
+@cl.action_callback("db_reindex")
+async def on_db_reindex(action: cl.Action):
+    await action.remove()
+    added, updated, removed = DocumentProcessor.process_documents(db)
+    message = f"DB reindicizzato con successo. Sincronizzazione: {added} aggiunti, {updated} aggiornati, {removed} rimossi."
+    await cl.Message(content=message).send()
 
 
 @cl.on_chat_start
-def start():
+async def start():
+    added, updated, removed = DocumentProcessor.process_documents(db)
+    print(
+        f"Document sync complete: {added} added, {updated} updated, {removed} removed"
+    )
+
+    actions = [
+        cl.Action(
+            name="db_stats",
+            value="db_stats",
+            payload={"action": "db_stats"},
+            icon="mouse-pointer-click",
+            label="Statistiche Database",
+        ),
+        cl.Action(
+            name="db_reindex",
+            value="db_reindex",
+            payload={"action": "db_reindex"},
+            icon="mouse-pointer-click",
+            label="Reindex Database",
+        ),
+    ]
+
+    await cl.Message(content="Informazioni del sistema:", actions=actions).send()
+
     cl.user_session.set(
         "messages",
         [
@@ -28,54 +77,40 @@ def start():
 @cl.on_message
 async def handle_message(message: cl.Message):
     user_question = message.content
+    results = db.query(user_question, 3)
 
-    async with cl.Step(name="Ricerca e analisi CV in corso...") as step:
-        step.input = user_question
+    if not results or not results.get("metadatas") or not results["metadatas"][0]:
+        await cl.Message(content="Nessun documento trovato nel database.").send()
+        return
 
-        results = db.query(user_question)
+    filename = results["metadatas"][0][0]["source"]
+    candidate_info = DocumentProcessor.read_first_lines(
+        os.path.join(DOCUMENTS_DIR, filename), 10
+    )
 
-        if not results or not results["documents"][0]:
-            await cl.Message(
-                content="Nessun profilo corrispondente trovato nei CV presenti."
-            ).send()
-            return
+    context = f"CONTESTO: nome file {results['metadatas'][0][0]['source']} ecco il paragrafo piu' significativo: {results['documents'][0][0]}, qui trovi le informazioni del candidato: {candidate_info}"
 
-        filename = results["metadatas"][0][0]["source"]
-        file_path = os.path.join(Config.DOCUMENTS_DIR, filename)
+    prompt = create_prompt(context, user_question)
 
-        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-            full_file_content = f.read()
-
-        contact_info = LLMHelper.extract_contact_info(full_file_content)
-
-        context = f"File: {filename} | Contenuto rilevante: {results['documents'][0][0]}"
-        prompt = LLMHelper.create_prompt(context, user_question, contact_info)
-
-        messages = cl.user_session.get("messages", [])
-        messages.append({"role": "user", "content": prompt})
-
-        step.output = (
-            f"Analisi completata. Candidato identificato: {contact_info['name']}"
-        )
+    messages = cl.user_session.get("messages", [])
+    messages.append({"role": "user", "content": prompt})
 
     response_message = cl.Message(content="")
     await response_message.send()
 
     try:
-        stream = LLMHelper.chat(messages)
+        stream = chat(messages)
 
         for chunk in stream:
-            content = chunk.choices[0].delta.content
-            if content:
-                await response_message.stream_token(str(content))
+            await response_message.stream_token(
+                str(chunk.choices[0].delta.content or "")
+            )
 
-        messages.append(
-            {"role": "assistant", "content": response_message.content}
-        )
+        messages.append({"role": "assistant", "content": response_message.content})
         await response_message.update()
 
     except Exception as e:
-        error_message = f"Si è verificato un errore: {str(e)}"
+        error_message = f"An error occurred: {str(e)}"
         await cl.Message(content=error_message).send()
 
     cl.user_session.set("messages", messages)
