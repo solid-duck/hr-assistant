@@ -3,9 +3,21 @@ import uuid
 import hashlib
 from hr_assistant.config import Config
 from hr_assistant.semantic_chunking import SemanticChunking
+from markitdown import MarkItDown
 
 
 class DocumentProcessor:
+
+    SUPPORTED_EXTENSIONS = {
+        ".txt": "text",
+        ".pdf": "document",
+        ".doc": "document",
+        ".docx": "document",
+        ".zip": "archive",
+    }
+
+    def __init__(self):
+        self.md_converter = MarkItDown()
 
     @staticmethod
     def read_first_lines(file_path, n_lines=100):
@@ -31,27 +43,39 @@ class DocumentProcessor:
             "source": os.path.basename(file_path),
         }
 
-    @staticmethod
-    def process_single_document(file_path):
+    def process_single_document(self, file_path):
         documents = []
         metadatas = []
         ids = []
 
-        with open(file_path, "r", encoding="utf-8") as file:
-            txt = file.read()
-            chunks = SemanticChunking.chunk_it(txt)
-            file_metadata = DocumentProcessor.get_document_metadata(file_path)
+        extension = os.path.splitext(file_path)[1].lower()
 
-            for chunk in chunks:
-                if not chunk.isspace() and chunk != "":
-                    documents.append(chunk)
-                    metadatas.append(file_metadata)
-                    ids.append(str(uuid.uuid4()))
+        if extension == ".txt":
+            with open(file_path, "r", encoding="utf-8") as file:
+                txt = file.read()
+        else:
+            try:
+                result = self.md_converter.convert(file_path)
+                txt = result.text_content
+            except Exception as e:
+                print(f"Errore conversione file {file_path}: {str(e)}")
+                return [], [], []
+
+    
+        sc = SemanticChunking(Config.AI_API_KEY, 65, 3)
+        chunks = sc.chunk_text(txt)
+        
+        file_metadata = DocumentProcessor.get_document_metadata(file_path)
+
+        for chunk in chunks:
+            if not chunk.isspace() and chunk != "":
+                documents.append(chunk)
+                metadatas.append(file_metadata)
+                ids.append(str(uuid.uuid4()))
 
         return documents, metadatas, ids
 
-    @staticmethod
-    def process_documents(db):
+    def process_documents(self, db):
         if not os.path.exists(Config.DOCUMENTS_DIR):
             os.makedirs(Config.DOCUMENTS_DIR)
 
@@ -60,7 +84,7 @@ class DocumentProcessor:
                 os.path.join(Config.DOCUMENTS_DIR, f)
             )
             for f in os.listdir(Config.DOCUMENTS_DIR)
-            if f.endswith(".txt")
+            if os.path.splitext(f)[1].lower() in self.SUPPORTED_EXTENSIONS
         }
 
         existing_files = db.get_tracked_files()
@@ -77,7 +101,7 @@ class DocumentProcessor:
         for action, files in [("add", files_to_add), ("update", files_to_update)]:
             for filename in files:
                 file_path = os.path.join(Config.DOCUMENTS_DIR, filename)
-                documents, metadatas, ids = DocumentProcessor.process_single_document(
+                documents, metadatas, ids = self.process_single_document(
                     file_path
                 )
 
