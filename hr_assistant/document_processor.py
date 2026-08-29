@@ -1,96 +1,93 @@
 import os
+import uuid
 import hashlib
-from hr_assistant.config import DOCUMENTS_DIR
+from hr_assistant.config import Config
+from hr_assistant.semantic_chunking import SemanticChunking
 
 
 class DocumentProcessor:
 
     @staticmethod
-    def get_file_hash(filepath):
-        hasher = hashlib.md5()
-        with open(filepath, "rb") as f:
-            buf = f.read()
-            hasher.update(buf)
-        return hasher.hexdigest()
+    def read_first_lines(file_path, n_lines=100):
+        try:
+            with open(file_path, "r", encoding="utf-8") as file:
+                return [line.strip() for line, _ in zip(file, range(n_lines))]
+        except Exception as e:
+            return [f"Errore lettura file: {str(e)}"]
 
     @staticmethod
-    def read_first_lines(filepath, num_lines=10):
-        try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                lines = [f.readline() for _ in range(num_lines)]
-            return "".join(lines)
-        except Exception as e:
-            return f"Errore nella lettura del file: {str(e)}"
+    def get_file_hash(file_path):
+        hash_md5 = hashlib.md5()
+        with open(file_path, "rb") as f:
+            for chunk in iter(lambda: f.read(4096), b""):
+                hash_md5.update(chunk)
+        return hash_md5.hexdigest()
+
+    @staticmethod
+    def get_document_metadata(file_path):
+        return {
+            "hash": DocumentProcessor.get_file_hash(file_path),
+            "last_modified": os.path.getmtime(file_path),
+            "source": os.path.basename(file_path),
+        }
+
+    @staticmethod
+    def process_single_document(file_path):
+        documents = []
+        metadatas = []
+        ids = []
+
+        with open(file_path, "r", encoding="utf-8") as file:
+            txt = file.read()
+            chunks = SemanticChunking.chunk_it(txt)
+            file_metadata = DocumentProcessor.get_document_metadata(file_path)
+
+            for chunk in chunks:
+                if not chunk.isspace() and chunk != "":
+                    documents.append(chunk)
+                    metadatas.append(file_metadata)
+                    ids.append(str(uuid.uuid4()))
+
+        return documents, metadatas, ids
 
     @staticmethod
     def process_documents(db):
-        added = 0
-        updated = 0
-        removed = 0
+        if not os.path.exists(Config.DOCUMENTS_DIR):
+            os.makedirs(Config.DOCUMENTS_DIR)
 
-        if not os.path.exists(DOCUMENTS_DIR):
-            os.makedirs(DOCUMENTS_DIR)
-            return added, updated, removed
+        current_files = {
+            f: DocumentProcessor.get_document_metadata(
+                os.path.join(Config.DOCUMENTS_DIR, f)
+            )
+            for f in os.listdir(Config.DOCUMENTS_DIR)
+            if f.endswith(".txt")
+        }
 
-        current_files = {}
-        for filename in os.listdir(DOCUMENTS_DIR):
-            filepath = os.path.join(DOCUMENTS_DIR, filename)
-            if os.path.isfile(filepath):
-                file_hash = DocumentProcessor.get_file_hash(filepath)
-                last_modified = os.path.getmtime(filepath)
-                current_files[filename] = {
-                    "hash": file_hash,
-                    "last_modified": last_modified,
-                    "filepath": filepath,
-                }
+        existing_files = db.get_tracked_files()
 
-        tracked_files = db.get_tracked_files()
+        files_to_add = set(current_files.keys()) - set(existing_files.keys())
+        files_to_remove = set(existing_files.keys()) - set(current_files.keys())
 
-        for filename, info in current_files.items():
-            if filename not in tracked_files:
-                DocumentProcessor._index_file(db, filename, info)
-                added += 1
-            else:
-                tracked_info = tracked_files[filename]
-                if (
-                    info["hash"] != tracked_info.get("hash")
-                    or info["last_modified"] != tracked_info.get("last_modified")
-                ):
-                    db.remove_document_by_source(filename)
-                    DocumentProcessor._index_file(db, filename, info)
-                    updated += 1
+        files_to_update = {
+            f
+            for f in set(current_files.keys()) & set(existing_files.keys())
+            if current_files[f]["hash"] != existing_files[f]["hash"]
+        }
 
-        for filename in tracked_files:
-            if filename not in current_files:
-                db.remove_document_by_source(filename)
-                removed += 1
-
-        return added, updated, removed
-
-    @staticmethod
-    def _index_file(db, filename, info):
-        try:
-            with open(info["filepath"], "r", encoding="utf-8") as f:
-                content = f.read()
-
-            chunks = [content[i : i + 1000] for i in range(0, len(content), 800)]
-            documents = []
-            metadatas = []
-            ids = []
-
-            for idx, chunk in enumerate(chunks):
-                chunk_id = f"{filename}_chunk_{idx}"
-                documents.append(chunk)
-                metadatas.append(
-                    {
-                        "source": filename,
-                        "hash": info["hash"],
-                        "last_modified": info["last_modified"],
-                    }
+        for action, files in [("add", files_to_add), ("update", files_to_update)]:
+            for filename in files:
+                file_path = os.path.join(Config.DOCUMENTS_DIR, filename)
+                documents, metadatas, ids = DocumentProcessor.process_single_document(
+                    file_path
                 )
-                ids.append(chunk_id)
 
-            if documents:
-                db.add_documents(documents=documents, metadatas=metadatas, ids=ids)
-        except Exception as e:
-            print(f"Errore durante l'indicizzazione di {filename}: {e}")
+                if action == "update":
+                    db.remove_document_by_source(filename)
+
+                if documents:
+                    db.add_documents(documents, metadatas, ids)
+
+        for filename in files_to_remove:
+            db.remove_document_by_source(filename)
+
+        return len(files_to_add), len(files_to_update), len(files_to_remove)
