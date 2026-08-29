@@ -1,4 +1,4 @@
-from hr_assistant.config import Config
+from config import Config
 from openai import OpenAI
 
 client = OpenAI(base_url=Config.AI_API_URL, api_key=Config.AI_API_KEY)
@@ -20,7 +20,7 @@ class LLMHelper:
                 {
                     "role": "user",
                     "content": f"""
-                      Dato il seguente contesto individua il nome e cognome del candidato e ritorna solo il nome e cognome del candidato. Quello che sto per fornirti e' il curriculum vitae del candidato: {context}
+                      Dato il seguente contesto individua il nome e cognome del candidato e ritorna solo il nome e cognome del candidato. Quello che sto per fornirti e' il curriculum vite del candidato: {context}
                       """,
                 }
             ],
@@ -43,30 +43,22 @@ class LLMHelper:
         return response.choices[0].message.content
 
     @staticmethod
-    def create_prompt(context, question, candidate_name):
+    def create_prompt(context, question):
         return f"""
-            Analizza il seguente contesto estratto dal CV e la richiesta dell'utente per presentare la candidatura in modo chiaro e strutturato.
-
-            CONTESTO COMPLETO:
+            Dato il seguente contesto: 
             [[[
             {context}
             ]]]
 
-            DOMANDA UTENTE:
-            [[[ {question} ]]]
+            Rispondi alla domanda dell'utente: [[[ {question} ]]]
 
-            Struttura la tua risposta usando esattamente questo formato organizzato in punti salienti:
+            Struttura le informazioni estrapolate in questo modo:
+            * **Nome e Cognome**: **Nome e cognome estratto**
+            * **Email**: [indirizzo_email](mailto:indirizzo_email) (oppure "Non specificata")
+            * **Telefono**: Numero di cellulare (oppure "Non specificato")
+            * **Skill**: Elenco delle competenze principali
 
-            ### Profilo Selezionato
-
-            * **Nome e Cognome**: **{candidate_name}**
-            * **Email**: [indirizzo email se presente nel testo, altrimenti "Non specificata"](mailto:indirizzo_email)
-            * **Telefono**: Numero di cellulare se presente, altrimenti "Non specificato"
-            * **Skill Chiave**: Lista puntata delle competenze principali estratte dal contesto rilevanti per la richiesta.
-            * **File Sorgente**: Nome del file origine.
-
-            ---
-
-            ### Perché questo candidato è idoneo
-            Spiega brevemente e in modo naturale perché il profilo risponde alla richiesta dell'utente basandoti sui dati estratti.
+            Spiega che nel file individuato c'e' il profilo piu' adatto.
+            Argomenta la scelta utilizzando il contenuto del testo individuato nel contesto.
+            Assicurati di nominare il Nome dei file SOLO alla fine, mai nel mezzo del tuo ragionamento.
         """
