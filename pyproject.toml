@@ -1,17 +1,17 @@
 [project]
 name = "hr-assistant"
 version = "0.1.0"
-description = ""
+description = "Assistente HR basato su RAG con Chainlit e ChromaDB"
 authors = [
-    {name = "Michele Scommegna",email = "michelescommegna63@gmail.com"}
+    {name = "Michele Scommegna", email = "michelescommegna63@gmail.com"}
 ]
 requires-python = ">=3.13,<3.14.0"
 dependencies = [
     "chainlit (>=2.12.0,<3.0.0)",
+    "chromadb (>=0.5.0,<1.0.0)",
     "openai (>=3.6.0,<4.0.0)",
     "python-dotenv (>=1.2.3,<2.0.0)"
 ]
-
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
