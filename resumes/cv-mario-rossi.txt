@@ -1,0 +1,17 @@
+Mario Rossi
+Via Roma 10, Milano
+mario.rossi@email.com
+### 
+Profilo Professionale
+Sviluppo software backend e frontend con esperienza nella creazione di applicazioni web dinamiche.
+### 
+Esperienze Lavorative
+- Sviluppo Web Junior presso Tech Solutions (2024 - 2026): Creazione e manutenzione di portali web aziendali utilizzando Python, Flask e database relazionali.
+### 
+Competenze Tecniche
+- Linguaggi: Python, JavaScript, HTML, CSS.
+- Framework: FastAPI, Django.
+- Strumenti: Git, Docker, PostgreSQL.
+### 
+Formazione
+- Diploma di Scuola Superiore in Informatica e Telecomunicazioni con voto 85/100.

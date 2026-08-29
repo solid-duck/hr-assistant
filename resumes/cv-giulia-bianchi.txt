@@ -1,0 +1,17 @@
+Giulia Bianchi
+Corso Italia 45, Torino
+giulia.bianchi@email.com
+### 
+Profilo Professionale
+Specialista in Cybersecurity e analisi delle vulnerabilità di reti aziendali, con forte orientamento alla protezione dei dati.
+### 
+Esperienze Lavorative
+- Junior Security Analyst presso SecureNet (2025 - 2026): Monitoraggio dei sistemi di sicurezza, gestione degli incidenti e supporto nelle attività di penetration testing.
+### 
+Competenze Tecniche
+- Sicurezza: Network Security, Analisi dei log, Firewall configuration, Linux Security.
+- Linguaggi di scripting: Python, Bash.
+- Strumenti: Wireshark, Nmap, Metasploit.
+### 
+Formazione
+- Laurea Triennale in Ingegneria Informatica e della Sicurezza.
