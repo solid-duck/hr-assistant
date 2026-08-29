@@ -43,22 +43,22 @@ class LLMHelper:
         return response.choices[0].message.content
 
     @staticmethod
-    def create_prompt(context, question):
+    def create_prompt(context, question, candidate_name):
         return f"""
             Dato il seguente contesto: 
             [[[
             {context}
-            ]]]
+            ]]].
 
-            Rispondi alla domanda dell'utente: [[[ {question} ]]]
+            Rispondi alla domanda dell'utente: [[[ {question} ]]].
 
-            Struttura le informazioni estrapolate in questo modo:
-            * **Nome e Cognome**: **Nome e cognome estratto**
+            Struttura le informazioni estrapolate seguendo questo schema:
+            * **Nome e Cognome**: **{candidate_name}**
             * **Email**: [indirizzo_email](mailto:indirizzo_email) (oppure "Non specificata")
-            * **Telefono**: Numero di cellulare (oppure "Non specificato")
-            * **Skill**: Elenco delle competenze principali
+            * **Telefono**: Numero di cellulare se presente (oppure "Non specificato")
+            * **Skill**: Elenco delle competenze principali estratte
 
             Spiega che nel file individuato c'e' il profilo piu' adatto.
             Argomenta la scelta utilizzando il contenuto del testo individuato nel contesto.
-            Assicurati di nominare il Nome dei file SOLO alla fine, mai nel mezzo del tuo ragionamento.
+            Assicurati di nominare il Nome del file SOLO alla fine del messaggio.
         """

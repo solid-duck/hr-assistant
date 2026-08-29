@@ -1,22 +1,21 @@
 import os
 import chainlit as cl
-
-# Importiamo specificando il pacchetto hr_assistant
-from hr_assistant.config import Config
-from hr_assistant.database import Database
-from hr_assistant.document_processor import DocumentProcessor
-from hr_assistant.utils import LLMHelper
+from config import Config
+from database import Database
+from document_processor import DocumentProcessor
+from utils import LLMHelper
 
 db = Database()
 
-added, updated, removed = DocumentProcessor.process_documents(db)
+dp = DocumentProcessor()
+added, updated, removed = dp.process_documents(db)
 print(
     f"Document sync complete: {added} added, {updated} updated, {removed} removed"
 )
 
 
 @cl.action_callback("db_stats")
-async def on_db_stats(action: cl.Action):
+async def on_action_stats(action: cl.Action):
     print(action.payload)
     db_info = db.get_stats()
     print(db_info)
@@ -25,8 +24,8 @@ async def on_db_stats(action: cl.Action):
 
 
 @cl.action_callback("db_reindex")
-async def on_db_reindex(action: cl.Action):
-    added, updated, removed = DocumentProcessor.process_documents(db)
+async def on_action_reindex(action: cl.Action):
+    added, updated, removed = dp.process_documents(db)
     message = f"DB reindicizzato con successo. Document sync complete: {added} added, {updated} updated, {removed} removed"
     await cl.Message(message).send()
 
@@ -75,13 +74,15 @@ async def handle_message(message: cl.Message):
         return
 
     filename = results["metadatas"][0][0]["source"]
-    candidate_info = DocumentProcessor.read_first_lines(
-        os.path.join(Config.DOCUMENTS_DIR, filename), 20
+    context_lines = DocumentProcessor.read_first_lines(
+        os.path.join(Config.DOCUMENTS_DIR, filename), 200
     )
 
-    context = f"CONTESTO: nome file {filename}, ecco il paragrafo piu' significativo: {results['documents'][0][0]}, ecco la parte iniziale del file con le informazioni del candidato: {candidate_info}"
+    context = f"CONTESTO: nome file {results['metadatas'][0][0]['source']} ecco il paragrafo piu' significativo: {results['documents'][0][0]}"
 
-    prompt = LLMHelper.create_prompt(context, user_question)
+    candidate_name = await LLMHelper.get_candidate_name(context_lines)
+
+    prompt = LLMHelper.create_prompt(context, user_question, candidate_name)
 
     messages = cl.user_session.get("messages", [])
     messages.append({"role": "user", "content": prompt})
